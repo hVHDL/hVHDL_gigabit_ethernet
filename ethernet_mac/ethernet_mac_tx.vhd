@@ -16,10 +16,16 @@ library ieee;
 -- (gmii_share uses it to give the line to another MAC); busy is high from a frame's start to
 -- the end of its interframe gap.
 --
+-- reset is for a reset of the stream's source: the frame being sent ends where it is (without its
+-- FCS, so the receiver drops it) and the next byte taken is a frame's first. Without it a source
+-- that is reset within a frame leaves the rest of that frame waited for, and its next frame is
+-- thrown away in its place.
+--
 -- counters, each a clock pulse: frame_sent, frame_error (a frame cut short).
 entity ethernet_mac_tx is
     port(
         clock       : in std_logic;
+        reset       : in boolean := false;
         enable      : in boolean;
         hold        : in boolean := false;
         busy        : out boolean;
@@ -156,6 +162,15 @@ begin
                         end if;
                     end if;
             end CASE;
+
+            if reset then
+                gmii_out    <= gmii_idle;
+                frame_sent  <= false;
+                frame_error <= false;
+                index       <= 0;
+                cut         <= false;
+                state       <= gap;
+            end if;
         end if;
     end process;
 

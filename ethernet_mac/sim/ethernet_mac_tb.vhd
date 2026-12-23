@@ -49,6 +49,7 @@ architecture vunit_simulation of ethernet_mac_tb is
     signal rx_clock : std_logic := '0';
     signal reset    : std_logic := '0';
     signal rx_reset : std_logic := '0';
+    signal tx_reset : std_logic := '0';
 
     signal paddr   : std_logic_vector(8 downto 0) := (others => '0');
     signal psel, penable, pwrite : std_logic := '0';
@@ -109,6 +110,7 @@ begin
     port map(
         clock         => clock
         ,reset        => reset
+        ,tx_reset     => tx_reset
         ,paddr        => paddr
         ,psel         => psel
         ,penable      => penable
@@ -440,6 +442,32 @@ begin
                 check_frame(own_mac, 2, 300);
                 check_register(IF_OUT_ERRORS, 1, "the cut frame counted");
                 check_register(FRAMES_TX_OK, 1, "the whole frame sent");
+                check_register(CRC_ERRORS, 1, "the cut frame seen as spoilt");
+
+            elsif run("a_transmit_reset_within_a_frame_costs_only_that_frame") then
+                start_mac;
+                -- the source is reset at byte 150: the rest of its frame never comes
+                for i in 0 to 149 loop
+                    s_tvalid <= '1';
+                    s_tdata  <= frame_byte(own_mac, 1, i);
+                    s_tlast  <= '0';
+                    loop
+                        wait until rising_edge(clock);
+                        exit when s_tready = '1';
+                    end loop;
+                end loop;
+                s_tvalid <= '0';
+                tx_reset <= '1';
+                wait for 100 ns;
+                tx_reset <= '0';
+                wait for 1 us;
+                send_frame(own_mac, 2, 300);
+                send_frame(own_mac, 3, 60);
+                wait_line_idle;
+                check_equal(rx_frames, 2, "both frames after the reset");
+                check_frame(own_mac, 2, 300);
+                check_frame(own_mac, 3, 60);
+                check_register(FRAMES_TX_OK, 2, "the whole frames sent");
                 check_register(CRC_ERRORS, 1, "the cut frame seen as spoilt");
 
             elsif run("transmitting_off_drops_frames") then

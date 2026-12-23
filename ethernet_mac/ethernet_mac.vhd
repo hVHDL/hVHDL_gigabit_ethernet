@@ -49,6 +49,7 @@ entity ethernet_mac is
     port(
         clock        : in std_logic;   -- 125 MHz: the registers, the transmit side and RGMII transmit
         reset        : in std_logic;   -- synchronous, active high
+        tx_reset     : in std_logic := '0';  -- any clock: with a reset of the transmit stream's source
         paddr        : in std_logic_vector(8 downto 0);
         psel         : in std_logic;
         penable      : in std_logic;
@@ -106,6 +107,9 @@ architecture rtl of ethernet_mac is
     signal rx_reset_sync : std_logic_vector(1 downto 0) := (others => '1');
     attribute async_reg : boolean;
     attribute async_reg of rx_reset_sync : signal is true;
+
+    signal tx_reset_sync : std_logic_vector(1 downto 0) := (others => '1');
+    attribute async_reg of tx_reset_sync : signal is true;
 
     signal tx_gmii, rx_gmii, line_gmii : gmii_record;
     signal tx_hold, tx_busy : boolean;
@@ -222,9 +226,19 @@ begin
     end process;
 
 ------------------------------------------------------------------------
+    process(clock, tx_reset)
+    begin
+        if tx_reset = '1' then
+            tx_reset_sync <= (others => '1');
+        elsif rising_edge(clock) then
+            tx_reset_sync <= tx_reset_sync(0) & '0';
+        end if;
+    end process;
+
     u_tx : entity work.ethernet_mac_tx
     port map(
         clock        => clock
+        ,reset       => tx_reset_sync(1) = '1'
         ,enable      => command_config(0) = '1'
         ,hold        => tx_hold
         ,busy        => tx_busy
